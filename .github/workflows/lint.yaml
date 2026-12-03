@@ -18,6 +18,7 @@ on:
       - 'generic-datastore/src/**'
       - 'generic-datastore-compose/build.gradle.kts'
       - 'generic-datastore-compose/src/**'
+      - 'build-logic/**'
 
 env:
   GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"'
