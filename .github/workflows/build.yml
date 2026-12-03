@@ -26,6 +26,7 @@ on:
       - 'generic-datastore/src/**'
       - 'generic-datastore-compose/build.gradle.kts'
       - 'generic-datastore-compose/src/**'
+      - 'build-logic/**'
   workflow_dispatch:
 
 concurrency:
