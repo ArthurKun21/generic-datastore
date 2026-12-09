@@ -2,9 +2,10 @@
 description: Use when designing or reviewing Kotlin function ownership, member or extension functions, factories, single-field domain types, value classes, data classes, Kotlin Multiplatform expect/actual declarations, or platform service boundaries.
 metadata:
     github-path: skills/kotlin-api-design
-    github-ref: refs/tags/2026.9.2
+    github-ref: refs/tags/2026.12.8
     github-repo: https://github.com/chrisbanes/skills
-    github-tree-sha: f1fab0ba62e1cbc87cebcf66d259c682802b673e
+    github-repo-id: "1236375183"
+    github-tree-sha: c539977b09aa0c5b0962bf4c64b47005c6e5a5d7
 name: kotlin-api-design
 ---
 # Kotlin API design
@@ -20,7 +21,7 @@ platform independence.
 1. Name the domain concept, its owning type or module, and the callers that
    need to depend on it.
 2. Choose function ownership before adding an extension, factory, helper, or
-   service layer.
+   service layer. When rejecting one, name the owner callers should use instead.
 3. When reviewing a public mapping over a sealed result, name every
    caller-visible outcome. Flag a catch-all `else` that hides a subtype and
    recommend explicit subtype branches so the contract stays exhaustive and

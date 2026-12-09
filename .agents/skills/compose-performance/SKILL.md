@@ -2,9 +2,10 @@
 description: Use when investigating Jetpack Compose recomposition cost, compiler stability reports, skippability, unstable parameters, frame-rate State reads, cross-phase snapshot back-writing, or @ReadOnlyComposable contracts.
 metadata:
     github-path: skills/compose-performance
-    github-ref: refs/tags/2026.9.2
+    github-ref: refs/tags/2026.12.8
     github-repo: https://github.com/chrisbanes/skills
-    github-tree-sha: 506a47cb7adb102c6e84b7feaf1498f5fbe00519
+    github-repo-id: "1236375183"
+    github-tree-sha: a8f4b4aeeb968c55fb6c08207e0d0ead5620872c
 name: compose-performance
 ---
 # Compose performance
@@ -19,6 +20,9 @@ axis begins.
 
 1. Reproduce one concrete transition and capture the observable evidence:
    recomposition counts, compiler reports, profiler data, or a clear trace.
+   Build only through [Gradle run](../gradle-run/SKILL.md). If no build can
+   run, reason from the declared types; do not unpack toolchain jars or work
+   around the sandbox.
 2. Classify the primary axis: parameter stability and skipping, State read
    phase, or snapshot state written back into an earlier phase.
 3. Check for a false lead: a real data change, a correctness defect, or an
@@ -32,6 +36,13 @@ axis begins.
    changing read or calculation should move. A cross-phase write proves
    invalidation or an extra pass; do not claim oscillation or an infinite loop
    unless evidence shows values repeatedly changing. Do not stop at diagnosis.
+   When only source code is available, separate the proven feedback path from
+   its unmeasured runtime cost. Give a conditional repair direction based on
+   the intended measurement boundary; do not prescribe a callback swap,
+   equality guard, or content-layout rewrite as a performance fix without
+   evidence that it changes the observed problem. For an `Int` held in
+   `mutableStateOf` with the default structural equality policy, an unchanged
+   value already avoids invalidation.
 6. Change one axis at a time and re-measure the same transition.
 7. Finish when the evidence improves at the observed boundary without hiding
    state changes, caching stale values, or moving work to a less correct owner.
