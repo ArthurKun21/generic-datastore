@@ -51,7 +51,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: app-${{ github.run_number }}
-          path: app/build/outputs/apk/release/app-release.apk
+          path: samples/preferenceAndroidApp/build/outputs/apk/release/app-release.apk
 
   Build-Desktop:
     timeout-minutes: 60
