@@ -77,15 +77,15 @@ jobs:
 
       - name: Create Release for Generic Datastore
         run: |
-          ./gradlew :generic-datastore:publishIosArm64PublicationToMavenLocal
+          ./gradlew :generic-datastore:compileKotlinIosArm64
 
       - name: Create Release for Generic Datastore Preferences
         run: |
-          ./gradlew :generic-datastore-preferences:publishIosArm64PublicationToMavenLocal
+          ./gradlew :generic-datastore-preferences:compileKotlinIosArm64
 
       - name: Create Release for Generic Datastore Proto
         run: |
-          ./gradlew :generic-datastore-proto:publishIosArm64PublicationToMavenLocal
+          ./gradlew :generic-datastore-proto:compileKotlinIosArm64
 
       - name: Compile Generic Datastore Compose for iOS
         run: |
