@@ -1,4 +1,4 @@
-name: build
+name: Build and test
 on:
   push:
     branches:
@@ -11,7 +11,7 @@ on:
       - '.github/**.md'
   pull_request:
     paths:
-      - '.github/workflows/build.yml'
+      - '.github/workflows/**'
       - 'gradle/**'
       - 'samples/**'
       - 'build.gradle.kts'
@@ -39,9 +39,38 @@ env:
 jobs:
   Build-Android:
     runs-on: ubuntu-latest
+    env:
+      api-level: 35
     steps:
       - name: Setup Project
         uses: $/.github/actions/setup-project
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: AVD cache
+        uses: actions/cache@v6.1.0
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.api-level }}
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.api-level }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
 
       - name: Build app
         run: |
@@ -53,8 +82,24 @@ jobs:
           name: app-${{ github.run_number }}
           path: samples/preferenceAndroidApp/build/outputs/apk/release/app-release.apk
 
+      - name: Run Android device tests
+        if: ${{ always() && !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: ${{ env.api-level }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: >-
+            ./gradlew :generic-datastore-preferences:connectedAndroidDeviceTest
+            :generic-datastore-proto:connectedAndroidDeviceTest
+            :generic-datastore-compose:connectedAndroidDeviceTest
+            --continue --no-parallel
+
   Build-Desktop:
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,29 +109,41 @@ jobs:
       - name: Setup Project
         uses: $/.github/actions/setup-project
 
+      - name: Cache Kotlin/Native
+        if: runner.os == 'macOS'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-test-ios-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-test-ios
+
       - name: Create distributable
-        run: |
-          ./gradlew :samples:protoComposeApp:createReleaseDistributable
+        run: ./gradlew :samples:protoComposeApp:createReleaseDistributable
 
-  Compile-IOS:
-    timeout-minutes: 60
-    runs-on: macos-latest
-    steps:
-      - name: Setup Project
-        uses: $/.github/actions/setup-project
-
-      - name: Create Release for Generic Datastore
-        run: |
+      - name: Compile iOS libraries
+        if: ${{ always() && !cancelled() && runner.os == 'macOS' }}
+        run: >-
           ./gradlew :generic-datastore:compileKotlinIosArm64
+          :generic-datastore-preferences:compileKotlinIosArm64
+          :generic-datastore-proto:compileKotlinIosArm64
+          :generic-datastore-compose:compileKotlinIosArm64
+          --continue --parallel
 
-      - name: Create Release for Generic Datastore Preferences
-        run: |
-          ./gradlew :generic-datastore-preferences:compileKotlinIosArm64
+      - name: Run JVM tests
+        if: ${{ always() && !cancelled() }}
+        run: >-
+          ./gradlew :generic-datastore-core:jvmTest
+          :generic-datastore-preferences:jvmTest
+          :generic-datastore-proto:jvmTest
+          :generic-datastore-compose:jvmTest
+          --continue --parallel
 
-      - name: Create Release for Generic Datastore Proto
-        run: |
-          ./gradlew :generic-datastore-proto:compileKotlinIosArm64
-
-      - name: Compile Generic Datastore Compose for iOS
-        run: |
-          ./gradlew :generic-datastore-compose:compileKotlinIosArm64
+      - name: Run iOS simulator tests
+        if: ${{ always() && !cancelled() && runner.os == 'macOS' }}
+        run: >-
+          ./gradlew :generic-datastore-core:iosSimulatorArm64Test
+          :generic-datastore-preferences:iosSimulatorArm64Test
+          :generic-datastore-proto:iosSimulatorArm64Test
+          :generic-datastore-compose:iosSimulatorArm64Test
+          --continue --parallel
