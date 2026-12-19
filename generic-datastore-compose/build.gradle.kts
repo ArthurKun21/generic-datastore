@@ -19,7 +19,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":generic-datastore-core"))
             api(project(":generic-datastore-preferences"))
-            implementation(libs.compose.runtime)
+            api(libs.compose.runtime)
         }
 
         androidMain.dependencies {

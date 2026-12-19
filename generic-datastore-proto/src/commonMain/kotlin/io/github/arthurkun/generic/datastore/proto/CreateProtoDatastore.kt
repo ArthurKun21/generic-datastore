@@ -2,7 +2,6 @@ package io.github.arthurkun.generic.datastore.proto
 
 import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.Storage
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.core.okio.OkioSerializer
 import androidx.datastore.core.okio.OkioStorage
@@ -10,6 +9,7 @@ import io.github.arthurkun.generic.datastore.core.PreferenceDefaults
 import io.github.arthurkun.generic.datastore.core.createDatastoreScope
 import io.github.arthurkun.generic.datastore.core.systemFileSystem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import okio.Path.Companion.toPath
 import kotlin.jvm.JvmName
@@ -50,30 +50,16 @@ public fun <T> createProtoDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     producePath: () -> String,
-): GenericProtoDatastore<T> {
-    val datastoreScope = createDatastoreScope(scope)
-    val path = producePath().toPath()
-    val datastore = createDataStore(
-        storage = OkioStorage(
-            fileSystem = systemFileSystem,
-            serializer = serializer,
-            producePath = { path },
-        ),
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-    )
-    val nameKey = key ?: path.name
-    return GenericProtoDatastore(
-        datastore = datastore,
-        defaultValue = defaultValue,
-        key = nameKey,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-        serializer = serializer,
-        path = path,
-    )
-}
+): GenericProtoDatastore<T> = createProtoDatastore(
+    serializer = serializer,
+    defaultValue = defaultValue,
+    key = key,
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { producePath().toPath() },
+)
 
 /**
  * Creates a [GenericProtoDatastore] using an [OkioSerializer] and an [okio.Path] producer.
@@ -108,28 +94,32 @@ public fun <T> createProtoDatastore(
     defaultJson: Json = PreferenceDefaults.defaultJson,
     produceOkioPath: () -> okio.Path,
 ): GenericProtoDatastore<T> {
-    val datastoreScope = createDatastoreScope(scope)
     val path = produceOkioPath()
-    val datastore = createDataStore(
-        storage = OkioStorage(
-            fileSystem = systemFileSystem,
+    val datastoreScope = createDatastoreScope(scope)
+    try {
+        val builder = DataStore.Builder(
+            storage = OkioStorage(
+                fileSystem = systemFileSystem,
+                serializer = serializer,
+                producePath = { path },
+            ),
+            context = datastoreScope.coroutineContext,
+        )
+        builder.addMigrations(migrations)
+        if (corruptionHandler != null) builder.setCorruptionHandler(corruptionHandler)
+        return GenericProtoDatastore(
+            datastore = builder.build(),
+            defaultValue = defaultValue,
+            key = key ?: path.name,
+            defaultJson = defaultJson,
+            ownedScope = datastoreScope,
             serializer = serializer,
-            producePath = { path },
-        ),
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-    )
-    val nameKey = key ?: path.name
-    return GenericProtoDatastore(
-        datastore = datastore,
-        defaultValue = defaultValue,
-        key = nameKey,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-        serializer = serializer,
-        path = path,
-    )
+            path = path,
+        )
+    } catch (failure: Throwable) {
+        datastoreScope.cancel()
+        throw failure
+    }
 }
 
 /**
@@ -165,30 +155,16 @@ public fun <T> createProtoDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     produceKotlinxIoPath: () -> KotlinxIoPath,
-): GenericProtoDatastore<T> {
-    val datastoreScope = createDatastoreScope(scope)
-    val path = produceKotlinxIoPath().toString().toPath()
-    val datastore = createDataStore(
-        storage = OkioStorage(
-            fileSystem = systemFileSystem,
-            serializer = serializer,
-            producePath = { path },
-        ),
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-    )
-    val nameKey = key ?: path.name
-    return GenericProtoDatastore(
-        datastore = datastore,
-        defaultValue = defaultValue,
-        key = nameKey,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-        serializer = serializer,
-        path = path,
-    )
-}
+): GenericProtoDatastore<T> = createProtoDatastore(
+    serializer = serializer,
+    defaultValue = defaultValue,
+    key = key,
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { produceKotlinxIoPath().toString().toPath() },
+)
 
 /**
  * Creates a [GenericProtoDatastore] using an [OkioSerializer], a directory path,
@@ -226,47 +202,13 @@ public fun <T> createProtoDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     producePath: () -> String,
-): GenericProtoDatastore<T> {
-    val datastoreScope = createDatastoreScope(scope)
-    val path = producePath().toPath() / fileName
-    val datastore = createDataStore(
-        storage = OkioStorage(
-            fileSystem = systemFileSystem,
-            serializer = serializer,
-            producePath = { path },
-        ),
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-    )
-    return GenericProtoDatastore(
-        datastore = datastore,
-        defaultValue = defaultValue,
-        key = key,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-        serializer = serializer,
-        path = path,
-    )
-}
-
-private fun <T> createDataStore(
-    storage: Storage<T>,
-    corruptionHandler: ReplaceFileCorruptionHandler<T>?,
-    migrations: List<DataMigration<T>>,
-    scope: CoroutineScope,
-): DataStore<T> {
-    val builder = DataStore.Builder(
-        storage = storage,
-        context = scope.coroutineContext,
-    )
-
-    builder.apply {
-        addMigrations(migrations)
-        if (corruptionHandler != null) {
-            setCorruptionHandler(corruptionHandler)
-        }
-    }
-
-    return builder.build()
-}
+): GenericProtoDatastore<T> = createProtoDatastore(
+    serializer = serializer,
+    defaultValue = defaultValue,
+    key = key,
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { producePath().toPath() / fileName },
+)

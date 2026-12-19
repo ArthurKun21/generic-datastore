@@ -1,7 +1,9 @@
 package io.github.arthurkun.generic.datastore.proto.core
 
 import io.github.arthurkun.generic.datastore.proto.GenericProtoDatastore
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -11,6 +13,16 @@ abstract class AbstractProtoFieldPreferenceTest {
 
     abstract val protoDatastore: GenericProtoDatastore<TestProtoData>
     abstract val testDispatcher: TestDispatcher
+
+    @Test
+    fun concurrentUpdatesPreserveEveryIncrementAndSiblingFields() = runTest(testDispatcher) {
+        val id = protoDatastore.field(0, { it.id }, { proto, value -> proto.copy(id = value) })
+        protoDatastore.data().set(TestProtoData(name = "keep"))
+        coroutineScope {
+            repeat(20) { launch { id.update { it + 1 } } }
+        }
+        assertEquals(TestProtoData(id = 20, name = "keep"), protoDatastore.data().get())
+    }
 
     // ---- Top-level field tests (level 1) ----
 

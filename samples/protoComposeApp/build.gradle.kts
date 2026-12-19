@@ -22,7 +22,6 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.coroutines.swing)
-            implementation(compose.desktop.currentOs)
         }
     }
 }

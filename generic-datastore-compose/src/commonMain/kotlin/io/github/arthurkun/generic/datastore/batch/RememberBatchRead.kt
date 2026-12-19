@@ -2,11 +2,36 @@ package io.github.arthurkun.generic.datastore.batch
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import io.github.arthurkun.generic.datastore.preferences.PreferencesDatastore
 import io.github.arthurkun.generic.datastore.preferences.batch.BatchValues
 import io.github.arthurkun.generic.datastore.preferences.batch.PrefBuilder
+import io.github.arthurkun.generic.datastore.utils.collectAsStatePlatform
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+
+@Composable
+internal fun PreferencesDatastore.collectBatchValues(
+    context: CoroutineContext,
+    declare: PrefBuilder.() -> Unit,
+): State<BatchValues?> {
+    val flow = remember(this) { batchReadFlowValues(declare = declare) }
+    return flow.collectAsStatePlatform(initialValue = null, context = context)
+}
+
+@Composable
+internal fun <R> PreferencesDatastore.collectBatchProjection(
+    context: CoroutineContext,
+    declare: PrefBuilder.() -> Unit,
+    block: BatchValues.() -> R,
+): State<R?> {
+    val projection = rememberUpdatedState(block)
+    val flow = remember(this) {
+        batchReadFlow(declare = declare) { projection.value(this) }
+    }
+    return flow.collectAsStatePlatform(initialValue = null, context = context)
+}
 
 /**
  * Collects the [PreferencesDatastore.batchReadFlowValues] for the preferences declared in

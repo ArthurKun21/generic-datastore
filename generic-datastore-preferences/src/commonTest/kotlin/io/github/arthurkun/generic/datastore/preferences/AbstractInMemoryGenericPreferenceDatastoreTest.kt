@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.arthurkun.generic.datastore.core.InternalGenericDatastoreApi
+import io.github.arthurkun.generic.datastore.preferences.batch.prefBatch
 import io.github.arthurkun.generic.datastore.preferences.core.SerializableObject
 import io.github.arthurkun.generic.datastore.preferences.core.TestEnum
 import io.github.arthurkun.generic.datastore.preferences.core.custom.KSerAddress
@@ -692,6 +693,22 @@ abstract class AbstractInMemoryGenericPreferenceDatastoreTest {
 
         assertEquals("diskValue", diskPref.get())
         assertEquals("memValue", memPref.get())
+    }
+
+    @Test
+    fun inMemoryHandleCannotAliasDiskSnapshotWithSameKeyAndDefault() = runTest(testDispatcher) {
+        val disk = preferenceDatastore.string("same", "")
+        val memory = preferenceDatastore.stringInMemory("same", "")
+        disk.set("disk")
+        val snapshot = preferenceDatastore.batchReadValues { add(disk) }
+        assertFailsWith<IllegalStateException> {
+            prefBatch { snapshot[add(memory)] }
+        }
+        assertFailsWith<IllegalStateException> {
+            preferenceDatastore.batchUpdate { add(memory) }
+        }
+        assertEquals("disk", disk.get())
+        assertEquals("", memory.get())
     }
 
     @Test

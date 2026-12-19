@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.arthurkun.generic.datastore.core.BasePreference
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -35,36 +34,20 @@ internal class PreferenceBackupRestorer(private val datastore: DataStore<Prefere
         datastore.updateData { currentPreferences ->
             val mutablePreferences = currentPreferences.toMutablePreferences()
 
-            backup.preferences
-                .filter { backupPref ->
-                    val backupKey = backupPref.key
-                    (importPrivate || !BasePreference.isPrivate(backupKey)) &&
-                        (importAppState || !BasePreference.isAppState(backupKey))
+            for ((key, value) in backup.preferences) {
+                if (!importPrivate && BasePreference.isPrivate(key)) continue
+                if (!importAppState && BasePreference.isAppState(key)) continue
+
+                when (value) {
+                    is IntPreferenceValue -> mutablePreferences[intPreferencesKey(key)] = value.value
+                    is LongPreferenceValue -> mutablePreferences[longPreferencesKey(key)] = value.value
+                    is FloatPreferenceValue -> mutablePreferences[floatPreferencesKey(key)] = value.value
+                    is DoublePreferenceValue -> mutablePreferences[doublePreferencesKey(key)] = value.value
+                    is StringPreferenceValue -> mutablePreferences[stringPreferencesKey(key)] = value.value
+                    is BooleanPreferenceValue -> mutablePreferences[booleanPreferencesKey(key)] = value.value
+                    is StringSetPreferenceValue -> mutablePreferences[stringSetPreferencesKey(key)] = value.value
                 }
-                .forEach { backupPref ->
-                    val backupKey = backupPref.key
-
-                    when (val backupValue = backupPref.value) {
-                        is IntPreferenceValue -> mutablePreferences[intPreferencesKey(backupKey)] = backupValue.value
-
-                        is LongPreferenceValue -> mutablePreferences[longPreferencesKey(backupKey)] = backupValue.value
-
-                        is FloatPreferenceValue -> mutablePreferences[floatPreferencesKey(backupKey)] =
-                            backupValue.value
-
-                        is DoublePreferenceValue -> mutablePreferences[doublePreferencesKey(backupKey)] =
-                            backupValue.value
-
-                        is StringPreferenceValue -> mutablePreferences[stringPreferencesKey(backupKey)] =
-                            backupValue.value
-
-                        is BooleanPreferenceValue -> mutablePreferences[booleanPreferencesKey(backupKey)] =
-                            backupValue.value
-
-                        is StringSetPreferenceValue -> mutablePreferences[stringSetPreferencesKey(backupKey)] =
-                            backupValue.value
-                    }
-                }
+            }
 
             mutablePreferences.toPreferences()
         }
@@ -84,8 +67,6 @@ internal class PreferenceBackupRestorer(private val datastore: DataStore<Prefere
 
         val backup = try {
             json.decodeFromString<PreferencesBackup>(backupString)
-        } catch (e: SerializationException) {
-            throw BackupParsingException("Failed to parse backup string", e)
         } catch (e: IllegalArgumentException) {
             throw BackupParsingException("Failed to parse backup string", e)
         }

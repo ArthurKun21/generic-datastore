@@ -3,17 +3,43 @@
 package io.github.arthurkun.generic.datastore.proto.core
 
 import io.github.arthurkun.generic.datastore.proto.GenericProtoDatastore
+import io.github.arthurkun.generic.datastore.proto.createProtoDatastore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 abstract class AbstractProtoDatastoreTest {
 
     abstract val protoDatastore: GenericProtoDatastore<TestProtoData>
     abstract val testDispatcher: TestDispatcher
+
+    @Test
+    fun failedPathProducerLeavesNoChildJob() = runTest(testDispatcher) {
+        val parent = Job()
+        val failure = IllegalStateException("missing path")
+        try {
+            val thrown = assertFailsWith<IllegalStateException> {
+                createProtoDatastore(
+                    serializer = TestProtoDataSerializer,
+                    defaultValue = TestProtoData(),
+                    scope = CoroutineScope(parent + testDispatcher),
+                    producePath = { throw failure },
+                )
+            }
+            assertSame(failure, thrown)
+            assertTrue(parent.isActive)
+            assertTrue(parent.children.none())
+        } finally {
+            parent.cancel()
+        }
+    }
 
     @Test
     fun data_defaultValueWhenNotSet() = runTest(testDispatcher) {

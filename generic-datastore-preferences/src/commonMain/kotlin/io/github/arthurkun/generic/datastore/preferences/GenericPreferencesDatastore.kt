@@ -22,7 +22,7 @@ import io.github.arthurkun.generic.datastore.preferences.batch.BatchUpdateScope
 import io.github.arthurkun.generic.datastore.preferences.batch.BatchValues
 import io.github.arthurkun.generic.datastore.preferences.batch.BatchWriteScope
 import io.github.arthurkun.generic.datastore.preferences.batch.PrefBuilder
-import io.github.arthurkun.generic.datastore.preferences.batch.buildBatch
+import io.github.arthurkun.generic.datastore.preferences.batch.prefBatch
 import io.github.arthurkun.generic.datastore.preferences.core.BooleanPrimitive
 import io.github.arthurkun.generic.datastore.preferences.core.DoublePrimitive
 import io.github.arthurkun.generic.datastore.preferences.core.FloatPrimitive
@@ -790,7 +790,7 @@ public class GenericPreferencesDatastore @InternalGenericDatastoreApi constructo
         distinctUntilChanged: Boolean,
         declare: PrefBuilder.() -> Unit,
     ): Flow<BatchValues> {
-        val batch = buildBatch(declare)
+        val batch = prefBatch(declare)
         val flow = datastore.dataOrEmpty.map { mutablePrefs ->
             BatchValues(mutablePrefs, batch)
         }
@@ -834,7 +834,7 @@ public class GenericPreferencesDatastore @InternalGenericDatastoreApi constructo
     }
 
     override suspend fun batchDelete(declare: PrefBuilder.() -> Unit) {
-        val batch = buildBatch(declare)
+        val batch = prefBatch(declare)
         datastore.edit { mutablePrefs ->
             batch.forEach { pref ->
                 pref.removeFrom(mutablePrefs)
@@ -887,7 +887,6 @@ public class GenericPreferencesDatastore @InternalGenericDatastoreApi constructo
         return datastore
             .data
             .first()
-            .toPreferences()
             .asMap()
             .mapNotNull { (key, values) ->
                 if (!exportPrivate && BasePreference.isPrivate(key.name)) {

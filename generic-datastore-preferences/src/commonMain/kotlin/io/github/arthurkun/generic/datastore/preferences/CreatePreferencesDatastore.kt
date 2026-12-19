@@ -10,6 +10,7 @@ import io.github.arthurkun.generic.datastore.core.PreferenceDefaults
 import io.github.arthurkun.generic.datastore.core.createDatastoreScope
 import io.github.arthurkun.generic.datastore.core.systemFileSystem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import okio.Path.Companion.toPath
 import kotlin.jvm.JvmName
@@ -44,20 +45,13 @@ public fun createPreferencesDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     producePath: () -> String,
-): GenericPreferencesDatastore {
-    val datastoreScope = createDatastoreScope(scope)
-    val datastore = createPreferencesDataStore(
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-        producePath = { producePath().toPath() },
-    )
-    return GenericPreferencesDatastore(
-        datastore = datastore,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-    )
-}
+): GenericPreferencesDatastore = createPreferencesDatastore(
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { producePath().toPath() },
+)
 
 /**
  * Creates a [GenericPreferencesDatastore] from an [okio.Path] producer.
@@ -83,17 +77,26 @@ public fun createPreferencesDatastore(
     produceOkioPath: () -> okio.Path,
 ): GenericPreferencesDatastore {
     val datastoreScope = createDatastoreScope(scope)
-    val datastore = createPreferencesDataStore(
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-        producePath = produceOkioPath,
-    )
-    return GenericPreferencesDatastore(
-        datastore = datastore,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-    )
+    try {
+        val builder = DataStore.Builder(
+            storage = OkioStorage(
+                fileSystem = systemFileSystem,
+                serializer = PreferencesSerializer,
+                producePath = produceOkioPath,
+            ),
+            context = datastoreScope.coroutineContext,
+        )
+        builder.addMigrations(migrations)
+        if (corruptionHandler != null) builder.setCorruptionHandler(corruptionHandler)
+        return GenericPreferencesDatastore(
+            datastore = builder.build(),
+            defaultJson = defaultJson,
+            ownedScope = datastoreScope,
+        )
+    } catch (failure: Throwable) {
+        datastoreScope.cancel()
+        throw failure
+    }
 }
 
 /**
@@ -118,20 +121,13 @@ public fun createPreferencesDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     produceKotlinxIoPath: () -> KotlinxIoPath,
-): GenericPreferencesDatastore {
-    val datastoreScope = createDatastoreScope(scope)
-    val datastore = createPreferencesDataStore(
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-        producePath = { produceKotlinxIoPath().toString().toPath() },
-    )
-    return GenericPreferencesDatastore(
-        datastore = datastore,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-    )
-}
+): GenericPreferencesDatastore = createPreferencesDatastore(
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { produceKotlinxIoPath().toString().toPath() },
+)
 
 /**
  * Creates a [GenericPreferencesDatastore] from a directory path plus a [fileName].
@@ -156,41 +152,10 @@ public fun createPreferencesDatastore(
     scope: CoroutineScope? = null,
     defaultJson: Json = PreferenceDefaults.defaultJson,
     producePath: () -> String,
-): GenericPreferencesDatastore {
-    val datastoreScope = createDatastoreScope(scope)
-    val datastore = createPreferencesDataStore(
-        corruptionHandler = corruptionHandler,
-        migrations = migrations,
-        scope = datastoreScope,
-        producePath = { producePath().toPath() / fileName },
-    )
-    return GenericPreferencesDatastore(
-        datastore = datastore,
-        defaultJson = defaultJson,
-        ownedScope = datastoreScope,
-    )
-}
-
-private fun createPreferencesDataStore(
-    corruptionHandler: ReplaceFileCorruptionHandler<Preferences>?,
-    migrations: List<DataMigration<Preferences>>,
-    scope: CoroutineScope,
-    producePath: () -> okio.Path,
-): DataStore<Preferences> {
-    val builder = DataStore.Builder(
-        storage = OkioStorage(
-            fileSystem = systemFileSystem,
-            serializer = PreferencesSerializer,
-            producePath = producePath,
-        ),
-        context = scope.coroutineContext,
-    )
-    builder.apply {
-        addMigrations(migrations)
-        if (corruptionHandler != null) {
-            setCorruptionHandler(corruptionHandler)
-        }
-    }
-
-    return builder.build()
-}
+): GenericPreferencesDatastore = createPreferencesDatastore(
+    corruptionHandler = corruptionHandler,
+    migrations = migrations,
+    scope = scope,
+    defaultJson = defaultJson,
+    produceOkioPath = { producePath().toPath() / fileName },
+)

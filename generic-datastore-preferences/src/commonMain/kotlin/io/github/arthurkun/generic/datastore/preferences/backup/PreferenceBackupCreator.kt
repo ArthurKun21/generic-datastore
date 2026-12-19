@@ -23,11 +23,9 @@ internal class PreferenceBackupCreator(private val datastore: DataStore<Preferen
             .data
             .first()
             .asMap()
-            .filter { (key, _) ->
-                (exportPrivate || !BasePreference.isPrivate(key.name)) &&
-                    (exportAppState || !BasePreference.isAppState(key.name))
-            }
             .mapNotNull { (key, value) ->
+                if (!exportPrivate && BasePreference.isPrivate(key.name)) return@mapNotNull null
+                if (!exportAppState && BasePreference.isAppState(key.name)) return@mapNotNull null
                 PreferenceValue.fromAny(value)?.let { preferenceValue ->
                     BackupPreference(key = key.name, value = preferenceValue)
                 }

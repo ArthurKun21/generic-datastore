@@ -18,6 +18,21 @@ import kotlin.test.assertTrue
 class InMemoryGenericPreferenceDatastoreTest {
 
     @Test
+    fun mutableInputsCannotChangePublishedSnapshots() = runTest {
+        val key = stringPreferencesKey("immutable")
+        val initial = emptyPreferences().toMutablePreferences().apply { this[key] = "seed" }
+        val store = InMemoryGenericPreferenceDatastore(initial)
+        initial[key] = "external"
+        assertEquals("seed", store.data.first()[key])
+
+        val next = initial.toMutablePreferences().apply { this[key] = "stored" }
+        val result = store.updateData { next }
+        next[key] = "external"
+        assertEquals("stored", result[key])
+        assertEquals("stored", store.data.first()[key])
+    }
+
+    @Test
     fun data_startsEmptyByDefault() = runTest {
         val store = InMemoryGenericPreferenceDatastore()
 

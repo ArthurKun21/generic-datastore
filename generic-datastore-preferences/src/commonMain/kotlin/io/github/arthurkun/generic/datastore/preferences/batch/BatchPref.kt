@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.arthurkun.generic.datastore.preferences.Preference
+import io.github.arthurkun.generic.datastore.preferences.PreferenceImpl
 import io.github.arthurkun.generic.datastore.preferences.utils.decodeEnum
 import io.github.arthurkun.generic.datastore.preferences.utils.deserializeOrDefault
 import io.github.arthurkun.generic.datastore.preferences.utils.deserializeOrNull
@@ -124,24 +125,9 @@ internal class BatchNullableTypedPref<T : Any>(
 internal class BatchCustomPref<T>(
     key: String,
     defaultValue: T,
-    private val serializer: (T) -> String,
-    private val deserializer: (String) -> T,
-) : BatchPref<T>(key, defaultValue) {
-
-    private val stringKey = stringPreferencesKey(key)
-
-    override fun readFrom(preferences: Preferences): T =
-        preferences[stringKey]?.let { deserializeOrDefault(it, defaultValue, deserializer) }
-            ?: defaultValue
-
-    override fun writeTo(mutablePreferences: MutablePreferences, value: T) {
-        mutablePreferences[stringKey] = serializer(value)
-    }
-
-    override fun removeFrom(mutablePreferences: MutablePreferences) {
-        mutablePreferences.remove(stringKey)
-    }
-}
+    serializer: (T) -> String,
+    deserializer: (String) -> T,
+) : BatchCustomPrimitivePref<T, String>(key, defaultValue, stringPreferencesKey(key), serializer, deserializer)
 
 /**
  * Nullable preference stored as a single string entry produced by a custom [serializer].
@@ -150,27 +136,9 @@ internal class BatchCustomPref<T>(
  */
 internal class BatchNullableCustomPref<T : Any>(
     key: String,
-    private val serializer: (T) -> String,
-    private val deserializer: (String) -> T,
-) : BatchPref<T?>(key, null) {
-
-    private val stringKey = stringPreferencesKey(key)
-
-    override fun readFrom(preferences: Preferences): T? =
-        preferences[stringKey]?.let { deserializeOrNull(it, deserializer) }
-
-    override fun writeTo(mutablePreferences: MutablePreferences, value: T?) {
-        if (value == null) {
-            mutablePreferences.remove(stringKey)
-        } else {
-            mutablePreferences[stringKey] = serializer(value)
-        }
-    }
-
-    override fun removeFrom(mutablePreferences: MutablePreferences) {
-        mutablePreferences.remove(stringKey)
-    }
-}
+    serializer: (T) -> String,
+    deserializer: (String) -> T,
+) : BatchNullableCustomPrimitivePref<T, String>(key, stringPreferencesKey(key), serializer, deserializer)
 
 /**
  * Non-null custom preference stored under a native typed [Preferences.Key] (`intPreferencesKey`,
@@ -189,8 +157,7 @@ internal abstract class BatchCustomPrimitivePref<T, S>(
 ) : BatchPref<T>(key, defaultValue) {
 
     override fun readFrom(preferences: Preferences): T =
-        preferences[typedKey]?.let { deserializeOrDefault(it, defaultValue, deserializer) }
-            ?: defaultValue
+        deserializeOrDefault(preferences[typedKey], defaultValue, deserializer)
 
     override fun writeTo(mutablePreferences: MutablePreferences, value: T) {
         mutablePreferences[typedKey] = serializer(value)
@@ -309,7 +276,7 @@ internal class BatchSetPref<T>(
         preferences[stringSetKey]?.let { deserializeSet(it, elementDeserializer) } ?: defaultValue
 
     override fun writeTo(mutablePreferences: MutablePreferences, value: Set<T>) {
-        mutablePreferences[stringSetKey] = value.map(elementSerializer).toSet()
+        mutablePreferences[stringSetKey] = value.mapTo(mutableSetOf(), elementSerializer)
     }
 
     override fun removeFrom(mutablePreferences: MutablePreferences) {
@@ -322,8 +289,13 @@ internal class BatchSetPref<T>(
  * [PreferencesAccessor] implementation, letting already-built preferences join a batch.
  */
 internal class PreferenceBatchAdapter<T>(
-    private val preference: Preference<T>,
+    preference: Preference<T>,
 ) : BatchPref<T>(preference.key(), preference.defaultValue) {
+
+    init {
+        // BatchValues looks up equal handles without calling readFrom.
+        if (preference is PreferenceImpl) preference.assertBatchSupported()
+    }
 
     @Suppress("UNCHECKED_CAST")
     private val accessor: PreferencesAccessor<T> = preference as? PreferencesAccessor<T>
@@ -362,7 +334,7 @@ internal class BatchNullableSetPref<T : Any>(
         if (value == null) {
             mutablePreferences.remove(stringSetKey)
         } else {
-            mutablePreferences[stringSetKey] = value.map(elementSerializer).toSet()
+            mutablePreferences[stringSetKey] = value.mapTo(mutableSetOf(), elementSerializer)
         }
     }
 
@@ -384,8 +356,7 @@ internal class BatchEnumPref<T : Enum<T>>(
     private val stringKey = stringPreferencesKey(key)
 
     override fun readFrom(preferences: Preferences): T =
-        preferences[stringKey]?.let { deserializeOrDefault(it, defaultValue) { decodeEnum(enumValues, it) } }
-            ?: defaultValue
+        deserializeOrDefault(preferences[stringKey], defaultValue) { decodeEnum(enumValues, it) }
 
     override fun writeTo(mutablePreferences: MutablePreferences, value: T) {
         mutablePreferences[stringKey] = value.name
@@ -440,7 +411,7 @@ internal class BatchEnumSetPref<T : Enum<T>>(
             ?: defaultValue
 
     override fun writeTo(mutablePreferences: MutablePreferences, value: Set<T>) {
-        mutablePreferences[stringSetKey] = value.map { it.name }.toSet()
+        mutablePreferences[stringSetKey] = value.mapTo(mutableSetOf()) { it.name }
     }
 
     override fun removeFrom(mutablePreferences: MutablePreferences) {
@@ -467,7 +438,7 @@ internal class BatchNullableEnumSetPref<T : Enum<T>>(
         if (value == null) {
             mutablePreferences.remove(stringSetKey)
         } else {
-            mutablePreferences[stringSetKey] = value.map { it.name }.toSet()
+            mutablePreferences[stringSetKey] = value.mapTo(mutableSetOf()) { it.name }
         }
     }
 

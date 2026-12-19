@@ -283,13 +283,7 @@ private fun IntegerSection(
             style = MaterialTheme.typography.headlineSmall,
         )
         ListItem(
-            headlineContent = {
-                Text(
-                    "$num",
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            },
+            modifier = Modifier.fillMaxWidth(),
             leadingContent = {
                 Button(onClick = onDecrement) {
                     Icon(Icons.Default.Remove, contentDescription = "Decrement")
@@ -300,8 +294,13 @@ private fun IntegerSection(
                     Icon(Icons.Default.Add, contentDescription = "Increment")
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Text(
+                "$num",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
         }
@@ -358,7 +357,6 @@ private fun EnumSection(
         )
         Theme.entries.forEach { entry ->
             ListItem(
-                headlineContent = { Text(entry.name) },
                 leadingContent = {
                     RadioButton(
                         selected = entry == theme,
@@ -371,7 +369,9 @@ private fun EnumSection(
                         selected = entry == theme,
                         onClick = { onThemeChange(entry) },
                     ),
-            )
+            ) {
+                Text(entry.name)
+            }
         }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
@@ -392,7 +392,6 @@ private fun SerializerSection(
         )
         Animal.entries.forEach { entry ->
             ListItem(
-                headlineContent = { Text(entry.toString()) },
                 leadingContent = {
                     RadioButton(
                         selected = entry == animal,
@@ -405,7 +404,9 @@ private fun SerializerSection(
                         selected = entry == animal,
                         onClick = { onAnimalChange(entry) },
                     ),
-            )
+            ) {
+                Text(entry.toString())
+            }
         }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
@@ -431,13 +432,7 @@ private fun KSerializedSection(
             modifier = Modifier.fillMaxWidth(),
         )
         ListItem(
-            headlineContent = {
-                Text(
-                    "${userProfile.age}",
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            },
+            modifier = Modifier.fillMaxWidth(),
             leadingContent = {
                 Button(onClick = { onUserProfileChange(userProfile.copy(age = userProfile.age - 1)) }) {
                     Icon(Icons.Default.Remove, contentDescription = "Decrement Age")
@@ -448,8 +443,13 @@ private fun KSerializedSection(
                     Icon(Icons.Default.Add, contentDescription = "Increment Age")
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Text(
+                "${userProfile.age}",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
         }
@@ -541,13 +541,7 @@ private fun StepperRow(
     Column {
         Text(label)
         ListItem(
-            headlineContent = {
-                Text(
-                    value,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            },
+            modifier = Modifier.fillMaxWidth(),
             leadingContent = {
                 Button(onClick = onDecrement) {
                     Icon(Icons.Default.Remove, contentDescription = "Decrement $label")
@@ -558,8 +552,13 @@ private fun StepperRow(
                     Icon(Icons.Default.Add, contentDescription = "Increment $label")
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Text(
+                value,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -578,7 +577,6 @@ private fun SerializedSetSection(
         Animal.entries.forEach { entry ->
             val isSelected = entry in animalSet
             ListItem(
-                headlineContent = { Text(entry.toString()) },
                 leadingContent = {
                     Checkbox(
                         checked = isSelected,
@@ -591,7 +589,9 @@ private fun SerializedSetSection(
                         value = isSelected,
                         onValueChange = { onToggle(entry) },
                     ),
-            )
+            ) {
+                Text(entry.toString())
+            }
         }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
@@ -614,14 +614,15 @@ private fun KSerializedSetSection(
         Text("Count: ${userProfileSet.size}")
         userProfileSet.forEach { profile ->
             ListItem(
-                headlineContent = { Text(profile.name) },
                 supportingContent = { Text("Age: ${profile.age}") },
                 trailingContent = {
                     Button(onClick = { onRemove(profile) }) {
                         Icon(Icons.Default.Delete, contentDescription = "Remove")
                     }
                 },
-            )
+            ) {
+                Text(profile.name)
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -663,7 +664,6 @@ private fun EnumSetSection(
         Theme.entries.forEach { entry ->
             val isSelected = entry in themeSet
             ListItem(
-                headlineContent = { Text(entry.name) },
                 leadingContent = {
                     Checkbox(
                         checked = isSelected,
@@ -676,7 +676,9 @@ private fun EnumSetSection(
                         value = isSelected,
                         onValueChange = { onToggle(entry) },
                     ),
-            )
+            ) {
+                Text(entry.name)
+            }
         }
         TextButton(onClick = onReset) {
             Text("Reset to Default")
@@ -712,13 +714,7 @@ private fun BatchRememberSection(
             modifier = Modifier.fillMaxWidth(),
         )
         ListItem(
-            headlineContent = {
-                Text(
-                    "$num",
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            },
+            modifier = Modifier.fillMaxWidth(),
             leadingContent = {
                 Button(onClick = onDecrement) {
                     Icon(Icons.Default.Remove, contentDescription = "Decrement")
@@ -729,15 +725,14 @@ private fun BatchRememberSection(
                     Icon(Icons.Default.Add, contentDescription = "Increment")
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Text(
+                "$num",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
         ListItem(
-            headlineContent = {
-                Text(
-                    "Batch Boolean: $bool",
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            },
             leadingContent = {
                 Checkbox(
                     checked = bool,
@@ -750,7 +745,12 @@ private fun BatchRememberSection(
                     value = bool,
                     onValueChange = onBoolChange,
                 ),
-        )
+        ) {
+            Text(
+                "Batch Boolean: $bool",
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
 
         Button(
             onClick = onClickRandomize,

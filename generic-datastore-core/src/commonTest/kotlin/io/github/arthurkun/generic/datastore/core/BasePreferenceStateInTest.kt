@@ -5,12 +5,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class BasePreferenceStateInTest {
+
+    @Test
+    fun stateInCurrentHonorsLazySharingAfterInitialRead() = runTest {
+        val preference = FakePreference("lazy", 0, 42)
+        val state = preference.stateInCurrent(backgroundScope, SharingStarted.Lazily)
+        preference.set(43)
+        runCurrent()
+
+        assertEquals(42, state.value)
+        assertEquals(43, state.first { it == 43 })
+    }
 
     @Test
     fun stateInCurrentInitializesWithCurrentValue() = runTest {

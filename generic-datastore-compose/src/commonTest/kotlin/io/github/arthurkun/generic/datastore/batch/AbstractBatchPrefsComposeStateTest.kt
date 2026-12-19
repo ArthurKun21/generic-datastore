@@ -69,6 +69,19 @@ abstract class AbstractBatchPrefsComposeStateTest {
     }
 
     @Test
+    fun laterSnapshotSupersedesLocalWriteEvenWhenNoReadObservedTheMatch() = runTest(testDispatcher) {
+        val pref = preferenceDatastore.string("unobserved_write", "start")
+        val batchState = mutableStateOf<BatchValues?>(currentSnapshot(pref))
+        val state = BatchPrefsComposeState(handleFor(pref), batchState, preferenceDatastore, this)
+        state.value = "local"
+        runCurrent()
+        batchState.value = currentSnapshot(pref)
+        pref.set("remote")
+        batchState.value = currentSnapshot(pref)
+        assertEquals("remote", state.value)
+    }
+
+    @Test
     fun set_appliesOptimisticOverrideUntilUpstreamMatches() = runTest(testDispatcher) {
         val preference = preferenceDatastore.string("compose_batch_state_override", "fallback")
         preference.set("upstream")
@@ -88,6 +101,7 @@ abstract class AbstractBatchPrefsComposeStateTest {
 
         runCurrent()
         assertEquals("local", preference.get())
+        assertEquals("local", state.value, "The batch collector is still delivering the write")
 
         batchState.value = currentSnapshot(preference)
         assertEquals("local", state.value)

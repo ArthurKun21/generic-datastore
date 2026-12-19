@@ -29,7 +29,8 @@ public fun <T> DelegatedPreference<T>.remember(
     context: CoroutineContext = EmptyCoroutineContext,
     policy: SnapshotMutationPolicy<T> = structuralEqualityPolicy(),
 ): MutableState<T> {
-    val state = this.asFlow().collectAsStatePlatform(defaultValue, context = context)
+    val flow = remember(this) { asFlow() }
+    val state = flow.collectAsStatePlatform(defaultValue, context = context)
     val scope = rememberCoroutineScope()
     return remember(this, policy) {
         PrefsComposeState(

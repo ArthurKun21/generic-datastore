@@ -30,6 +30,6 @@ internal fun <T, F> serializedSetFieldInternal(
         elements
     },
     updater = { proto, value ->
-        updater(proto, value.map { serializer(it) }.toSet())
+        updater(proto, value.mapTo(mutableSetOf(), serializer))
     },
 )

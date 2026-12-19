@@ -4,26 +4,28 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Deserializes [value] with [deserializer], rethrowing [CancellationException] and mapping every
- * other failure to [fallback].
+ * Returns [fallback] for a missing stored value or decode failure. A successful decode may
+ * itself return null. Cancellation always propagates.
  *
  * [value] and [deserializer] are generic over the stored type [S] (`String`, `Int`, `Long`, …),
  * so the same policy applies to every custom-serialization storage strategy.
  */
 internal fun <S, T> deserializeOrDefault(
-    value: S,
+    value: S?,
     fallback: T,
     deserializer: (S) -> T,
-): T = try {
-    deserializer(value)
-} catch (e: CancellationException) {
-    throw e
-} catch (_: Exception) {
-    fallback
+): T {
+    if (value == null) return fallback
+    return try {
+        deserializer(value)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        fallback
+    }
 }
 
 /**
@@ -33,13 +35,8 @@ internal fun <S, T> deserializeOrDefault(
  * [value] and [deserializer] are generic over the stored type [S] (`String`, `Int`, `Long`, …),
  * so the same policy applies to every custom-serialization storage strategy.
  */
-internal fun <S, T> deserializeOrNull(value: S, deserializer: (S) -> T): T? = try {
-    deserializer(value)
-} catch (e: CancellationException) {
-    throw e
-} catch (_: Exception) {
-    null
-}
+internal fun <S, T> deserializeOrNull(value: S, deserializer: (S) -> T): T? =
+    deserializeOrDefault(value, null, deserializer)
 
 /**
  * Deserializes each element of a stored string set with [deserializer], rethrowing
@@ -76,18 +73,12 @@ internal fun <T> serializeList(list: List<T>, elementSerializer: (T) -> String):
  * outer parse or an element is always rethrown.
  */
 internal fun <T> deserializeList(value: String, elementDeserializer: (String) -> T): List<T> {
-    // Parse the outer array outside the per-element try so a malformed payload propagates to the
-    // caller's fallback instead of being mistaken for "zero valid elements".
-    val array =
-        try {
-            Json.parseToJsonElement(value).jsonArray
-        } catch (e: CancellationException) {
-            throw e
-        }
+    val array = Json.parseToJsonElement(value).jsonArray
     val elements = mutableListOf<T>()
-    array.forEach { element ->
+    for (element in array) {
+        if (element !is JsonPrimitive || !element.isString) continue
         try {
-            elements.add(elementDeserializer(element.jsonPrimitive.content))
+            elements.add(elementDeserializer(element.content))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

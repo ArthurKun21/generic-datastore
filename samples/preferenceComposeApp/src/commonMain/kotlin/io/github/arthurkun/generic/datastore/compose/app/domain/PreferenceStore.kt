@@ -148,7 +148,6 @@ class PreferenceStore(
     suspend fun batchWriteBlock(block: BatchWriteScope.() -> Unit) =
         datastore.batchWrite(block)
 
-    @Suppress("DEPRECATION")
     suspend fun runApiCoverageShowcase(json: Json? = null): String {
         val backup = datastore.exportAsData()
         return try {
@@ -314,14 +313,6 @@ class PreferenceStore(
             datastore.importData(backupData)
             datastore.importDataAsString(backupString, json = json)
 
-            val deprecatedExport = datastore.export()
-            datastore.import(
-                mapOf(
-                    "api_legacy_string" to "legacy",
-                    "api_legacy_int" to 1,
-                    "api_legacy_set" to listOf("a", "b"),
-                ),
-            )
             mapOf("sample" to listOf("value")).toJsonElement()
             backupString.toJsonMap()
 
@@ -333,7 +324,6 @@ class PreferenceStore(
                 blockingValue,
                 "inline=$inlineText/$inlineNum",
                 "backup=${backupData.preferences.size}",
-                "legacy=${deprecatedExport.size}",
             ).joinToString(prefix = "Preferences APIs covered: ")
         } catch (failure: Throwable) {
             datastore.clearAll()

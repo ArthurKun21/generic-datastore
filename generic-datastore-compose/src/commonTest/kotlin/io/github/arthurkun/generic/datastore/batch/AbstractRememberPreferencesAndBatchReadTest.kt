@@ -3,9 +3,14 @@ package io.github.arthurkun.generic.datastore.batch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import io.github.arthurkun.generic.datastore.core.DelegatedPreference
 import io.github.arthurkun.generic.datastore.preferences.GenericPreferencesDatastore
 import io.github.arthurkun.generic.datastore.preferences.batch.BatchPref
 import io.github.arthurkun.generic.datastore.preferences.batch.prefBatch
+import io.github.arthurkun.generic.datastore.remember
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -22,6 +27,87 @@ abstract class AbstractRememberPreferencesAndBatchReadTest {
 
     @Composable
     protected abstract fun PlatformProviders(content: @Composable () -> Unit)
+
+    @Test
+    fun recompositionKeepsSingleCollectorAndUsesLatestBatchProjection() = runTest(testDispatcher) {
+        val pref = preferenceDatastore.int("counter", 1)
+        var collections = 0
+        var active = 0
+        val tracked = object : DelegatedPreference<Int> by pref {
+            override fun asFlow() = flow {
+                collections++
+                active++
+                try {
+                    pref.asFlow().collect { emit(it) }
+                } finally {
+                    active--
+                }
+            }
+        }
+        val multiplier = mutableStateOf(2)
+        var result: State<Int?>? = null
+        var handle: BatchPref<Int>? = null
+        prefBatch { handle = add(pref) }
+        val harness = ComposeRuntimeTestHarness(testDispatcher)
+        try {
+            harness.setContent {
+                PlatformProviders {
+                    val factor = multiplier.value
+                    tracked.remember(context = testDispatcher)
+                    result = preferenceDatastore.rememberBatchRead(
+                        context = testDispatcher,
+                        declare = { add(pref) },
+                    ) { this[requireNotNull(handle)] * factor }
+                }
+            }
+            waitForNonNullValue(assertNotNull(result), harness)
+            assertEquals(2, result.value)
+            multiplier.value = 3
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            harness.awaitIdle()
+            runCurrent()
+            pref.set(4)
+            runCurrent()
+            assertEquals(12, result.value)
+            assertEquals(1, collections)
+            assertEquals(1, active)
+        } finally {
+            harness.dispose()
+            runCurrent()
+        }
+        assertEquals(0, active)
+    }
+
+    @Test
+    fun localPreferencesForwardWritesAndNullableRemovalToTheProvider() = runTest(testDispatcher) {
+        val name = preferenceDatastore.nullableString("local_name")
+        val count = preferenceDatastore.int("local_count")
+        name.set("initial")
+        var states: PreferencesState2<String?, Int>? = null
+        val harness = ComposeRuntimeTestHarness(testDispatcher)
+        try {
+            harness.setContent {
+                PlatformProviders {
+                    ProvidePreferencesDatastore(preferenceDatastore) {
+                        states = rememberPreferences(name, count, context = testDispatcher)
+                    }
+                }
+            }
+            val observed = assertNotNull(states)
+            waitUntil(harness) { observed.first == "initial" }
+            assertEquals("initial", observed.first)
+            observed.first = null
+            observed.second = 3
+            assertNull(observed.first)
+            assertEquals(3, observed.second)
+            waitUntil(harness) { name.get() == null && count.get() == 3 }
+            assertNull(name.get())
+            assertEquals(3, count.get())
+        } finally {
+            harness.dispose()
+        }
+    }
 
     @Test
     fun rememberBatchRead_initialNullThenEmitsAndUpdates() = runTest(testDispatcher) {
