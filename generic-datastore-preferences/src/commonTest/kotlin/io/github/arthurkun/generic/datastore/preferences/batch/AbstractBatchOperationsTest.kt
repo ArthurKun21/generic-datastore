@@ -56,10 +56,66 @@ abstract class AbstractBatchOperationsTest {
      * declaration fixtures keep working with the inline batch operations.
      */
     protected fun declare(batch: PreferenceBatch): PrefBuilder.() -> Unit = {
-        batch.forEach { pref ->
-            @Suppress("UNCHECKED_CAST")
-            add(pref as BatchPref<Any?>)
+        batch.forEach { add(it) }
+    }
+
+    @Test
+    fun decodedNullIsDistinctFromMissingOrInvalidPayload() = runTest(testDispatcher) {
+        val text = preferenceDatastore.kserialized<String?>("json_null", "fallback")
+        val number = preferenceDatastore.serializedAsInt<Int?>(
+            key = "int_null",
+            defaultValue = 42,
+            serializer = { it ?: -1 },
+            deserializer = { it.takeUnless { value -> value == -1 } },
+        )
+        assertEquals("fallback", text.get())
+        assertEquals(42, number.get())
+        text.set(null)
+        number.set(null)
+
+        val snapshot = preferenceDatastore.batchReadValues {
+            kserialized<String?>("json_null", "fallback")
+            serializedAsInt<Int?>("int_null", 42, { it ?: -1 }, { it.takeIf { value -> value >= 0 } })
         }
+        assertEquals(listOf(null, null), snapshot.toList())
+        assertNull(text.get())
+        assertNull(number.asFlow().first())
+        number.update { it ?: 7 }
+        assertEquals(7, number.get())
+        dataStore.edit { it[stringPreferencesKey("json_null")] = "[" }
+        assertEquals("fallback", text.get())
+    }
+
+    @Test
+    fun failedSerializationRollsBackEarlierUpdates() = runTest(testDispatcher) {
+        val counter = preferenceDatastore.int("counter")
+        counter.set(1)
+        val broken = preferenceDatastore.serialized(
+            key = "broken",
+            defaultValue = "initial",
+            serializer = { error("encoding failed") },
+            deserializer = { it },
+        )
+        assertFailsWith<IllegalStateException> {
+            preferenceDatastore.batchUpdate {
+                update(add(counter)) { it + 1 }
+                this[add(broken)] = "fail"
+            }
+        }
+        assertEquals(1, counter.get())
+        assertEquals("initial", broken.get())
+    }
+
+    @Test
+    fun positionalAccessPreservesNullsAndOrderThroughTenthValue() = runTest(testDispatcher) {
+        val values = preferenceDatastore.batchReadValues {
+            nullableString("missing")
+            for (index in 2..10) int("counter$index", index)
+        }
+        assertNull(values.component1<String?>())
+        assertEquals(10, values.component10<Int>())
+        val short = preferenceDatastore.batchReadValues { nullableString("absent") }
+        assertFailsWith<IndexOutOfBoundsException> { short.component2<Int>() }
     }
 
     // -- prefBatch builder --
@@ -141,7 +197,7 @@ abstract class AbstractBatchOperationsTest {
         val original = prefBatch {
             int("builder_add_int", 3)
         }
-        val handle = original[0] as BatchPref<Int>
+        val handle = original[0]
 
         val batch = prefBatch {
             add(handle)
@@ -446,8 +502,7 @@ abstract class AbstractBatchOperationsTest {
 
         assertEquals(0, values[requireNotNull(declared)])
         assertFailsWith<IllegalStateException> {
-            @Suppress("UNUSED_EXPRESSION")
-            values[undeclared as BatchPref<Int>]
+            values[undeclared]
         }
     }
 

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.arthurkun.generic.datastore.preferences.GenericPreferencesDatastore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -13,12 +14,40 @@ import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 abstract class AbstractSerializedListTest {
 
     abstract val preferenceDatastore: GenericPreferencesDatastore
     abstract val dataStore: DataStore<Preferences>
     abstract val testDispatcher: TestDispatcher
+
+    @Test
+    fun serializedListSkipsNonStringJsonElementsAcrossReaders() = runTest(testDispatcher) {
+        val key = "mixedList"
+        dataStore.edit {
+            it[stringPreferencesKey(key)] = """["a",1,true,null,{},[],"null","a"]"""
+        }
+        val expected = listOf("a", "null", "a")
+        assertEquals(expected, preferenceDatastore.stringList(key).get())
+        assertEquals(expected, preferenceDatastore.nullableStringList(key).get())
+        val batch = preferenceDatastore.batchReadValues { stringList(key) }
+        assertEquals(listOf(expected), batch.toList())
+    }
+
+    @Test
+    fun elementCancellationAbortsUpdateWithoutOverwritingData() = runTest(testDispatcher) {
+        val key = "cancelledList"
+        val raw = preferenceDatastore.stringList(key)
+        raw.set(listOf("keep"))
+        val pref = preferenceDatastore.serializedList<String>(
+            key = key,
+            serializer = { it },
+            deserializer = { throw CancellationException("cancelled") },
+        )
+        assertFailsWith<CancellationException> { pref.update { emptyList() } }
+        assertEquals(listOf("keep"), raw.get())
+    }
 
     @Test
     fun serializedListPreference_defaultValueWhenNotSet() = runTest(testDispatcher) {

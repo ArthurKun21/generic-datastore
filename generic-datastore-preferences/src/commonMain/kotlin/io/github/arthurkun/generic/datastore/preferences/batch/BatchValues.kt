@@ -65,43 +65,43 @@ public class BatchValues internal constructor(
      * the order is not obvious at the call site.
      */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component1(): T = toList()[0] as T
+    public operator fun <T> component1(): T = values.values.elementAt(0) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component2(): T = toList()[1] as T
+    public operator fun <T> component2(): T = values.values.elementAt(1) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component3(): T = toList()[2] as T
+    public operator fun <T> component3(): T = values.values.elementAt(2) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component4(): T = toList()[3] as T
+    public operator fun <T> component4(): T = values.values.elementAt(3) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component5(): T = toList()[4] as T
+    public operator fun <T> component5(): T = values.values.elementAt(4) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component6(): T = toList()[5] as T
+    public operator fun <T> component6(): T = values.values.elementAt(5) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component7(): T = toList()[6] as T
+    public operator fun <T> component7(): T = values.values.elementAt(6) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component8(): T = toList()[7] as T
+    public operator fun <T> component8(): T = values.values.elementAt(7) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component9(): T = toList()[8] as T
+    public operator fun <T> component9(): T = values.values.elementAt(8) as T
 
     /** See [component1]. */
     @Suppress("UNCHECKED_CAST")
-    public operator fun <T> component10(): T = toList()[9] as T
+    public operator fun <T> component10(): T = values.values.elementAt(9) as T
 
     override fun equals(other: Any?): Boolean = other is BatchValues && other.values == values
 

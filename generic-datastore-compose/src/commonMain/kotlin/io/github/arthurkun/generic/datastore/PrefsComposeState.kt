@@ -3,6 +3,7 @@ package io.github.arthurkun.generic.datastore
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,86 +13,69 @@ import androidx.datastore.core.CorruptionException
 import io.github.arthurkun.generic.datastore.core.DelegatedPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 
-private object Unset
-
-/**
- * A [MutableState] backed by a [DelegatedPreference] instance.
- *
- * Reads are delegated to a collected [State] snapshot of the preference flow,
- * and writes are launched asynchronously via the provided [CoroutineScope].
- * An optimistic local override is applied immediately so that synchronous UI
- * inputs (e.g., `TextField`) reflect the new value without waiting for the
- * DataStore round-trip.
- *
- * The [policy] controls when a new value is considered different from the current one.
- * Only values that are not equivalent according to the policy will trigger a write
- * to the underlying [DelegatedPreference], avoiding redundant persistence operations.
- *
- * @param T The type of the preference value.
- * @param prefs The underlying [DelegatedPreference] instance to read from and write to.
- * @param state The collected [State] snapshot of the preference flow.
- * @param scope The [CoroutineScope] used to launch write operations.
- * @param policy The [SnapshotMutationPolicy] used to determine value equivalence.
- *   Defaults to [structuralEqualityPolicy].
- */
-internal class PrefsComposeState<T>(
-    private val prefs: DelegatedPreference<T>,
+/** Shows the latest input while writes are pending, then follows the collected state. */
+internal open class PrefsComposeState<T>(
     private val state: State<T>,
     private val scope: CoroutineScope,
-    private val policy: SnapshotMutationPolicy<T> = structuralEqualityPolicy(),
+    private val policy: SnapshotMutationPolicy<in T>,
+    private val write: suspend (T) -> Unit,
 ) : MutableState<T> {
 
-    private var localOverride: Any? by mutableStateOf(Unset)
+    constructor(
+        prefs: DelegatedPreference<T>,
+        state: State<T>,
+        scope: CoroutineScope,
+        policy: SnapshotMutationPolicy<T> = structuralEqualityPolicy(),
+    ) : this(state, scope, policy, prefs::set)
+
+    // Compare observations by identity: a later emission can have the same value as an earlier one.
+    private class Observation<T>(val value: T)
+
+    private class Pending<T>(val value: T, val waitingOn: Observation<T>? = null)
+
+    private val observed = derivedStateOf { Observation(state.value) }
+    private var pending by mutableStateOf<Pending<T>?>(null)
+    private val writes = Mutex()
 
     override var value: T
         get() {
-            val upstream = state.value
-            val current = localOverride
-            if (current !== Unset) {
-                @Suppress("UNCHECKED_CAST")
-                val override = current as T
-                return if (!policy.equivalent(override, upstream)) {
-                    override
-                } else {
-                    localOverride = Unset
-                    upstream
-                }
-            }
-            return upstream
+            val current = pending ?: return state.value
+            val stale = current.waitingOn ?: return current.value
+            val latest = observed.value
+            return if (latest === stale) current.value else latest.value
         }
         set(value) {
-            val oldValue = Snapshot.withoutReadObservation { this.value }
-            if (!policy.equivalent(oldValue, value)) {
-                localOverride = value
-                scope.launch {
-                    try {
-                        prefs.set(value)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: CorruptionException) {
-                        clearMatchingOverride(value)
-                        throw e
-                    } catch (_: Exception) {
-                        clearMatchingOverride(value)
+            if (policy.equivalent(Snapshot.withoutReadObservation { this.value }, value)) return
+            val input = Pending(value)
+            pending = input
+            scope.launch {
+                try {
+                    writes.withLock {
+                        val before = observed.value
+                        write(value)
+                        // Persistence may finish before collection. Bridge only that old snapshot;
+                        // subsequent changes must win even when nobody reads the matching emission.
+                        if (pending === input && observed.value === before && !policy.equivalent(before.value, value)) {
+                            pending = Pending(value, waitingOn = before)
+                        }
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: CorruptionException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Ordinary write failures roll back to the collected value.
                 }
+            }.invokeOnCompletion {
+                if (pending === input) pending = null
             }
         }
 
     override fun component1(): T = value
 
     override fun component2(): (T) -> Unit = { value = it }
-
-    private fun clearMatchingOverride(value: T) {
-        val currentOverride = localOverride
-        if (currentOverride !== Unset) {
-            @Suppress("UNCHECKED_CAST")
-            val override = currentOverride as T
-            if (policy.equivalent(override, value)) {
-                localOverride = Unset
-            }
-        }
-    }
 }

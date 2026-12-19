@@ -19,8 +19,8 @@ import kotlin.reflect.KProperty
  * disk [Preferences] snapshots.
  */
 internal class PreferenceImpl<T>(
-    private val pref: BasePreference<T>,
-    internal val inMemoryStorage: Boolean = false,
+    private val pref: PreferenceItem<T>,
+    private val inMemoryStorage: Boolean = false,
 ) : Preference<T>,
     BasePreference<T> by pref,
     PreferencesAccessor<T> {
@@ -31,25 +31,22 @@ internal class PreferenceImpl<T>(
 
     override fun resetToDefaultBlocking(): Unit = pref.setBlocking(pref.defaultValue)
 
-    @Suppress("UNCHECKED_CAST")
     override fun readFrom(preferences: Preferences): T {
         assertBatchSupported()
-        return (pref as PreferencesAccessor<T>).readFrom(preferences)
+        return pref.readFrom(preferences)
     }
 
-    @Suppress("UNCHECKED_CAST")
     override fun writeInto(mutablePreferences: MutablePreferences, value: T) {
         assertBatchSupported()
-        (pref as PreferencesAccessor<T>).writeInto(mutablePreferences, value)
+        pref.writeInto(mutablePreferences, value)
     }
 
-    @Suppress("UNCHECKED_CAST")
     override fun removeFrom(mutablePreferences: MutablePreferences) {
         assertBatchSupported()
-        (pref as PreferencesAccessor<T>).removeFrom(mutablePreferences)
+        pref.removeFrom(mutablePreferences)
     }
 
-    private fun assertBatchSupported() {
+    internal fun assertBatchSupported() {
         check(!inMemoryStorage) {
             "In-memory preferences do not participate in batch operations."
         }

@@ -28,7 +28,7 @@ internal class InMemoryGenericPreferenceDatastore(
     initial: Preferences = emptyPreferences(),
 ) : DataStore<Preferences> {
 
-    private val state = MutableStateFlow(initial)
+    private val state = MutableStateFlow(initial.toPreferences())
 
     private val mutex = Mutex()
 
@@ -37,7 +37,8 @@ internal class InMemoryGenericPreferenceDatastore(
     override suspend fun updateData(
         transform: suspend (t: Preferences) -> Preferences,
     ): Preferences = mutex.withLock {
-        val updated = transform(state.value)
+        // A transform may retain and mutate its result after this transaction ends.
+        val updated = transform(state.value).toPreferences()
         state.value = updated
         updated
     }

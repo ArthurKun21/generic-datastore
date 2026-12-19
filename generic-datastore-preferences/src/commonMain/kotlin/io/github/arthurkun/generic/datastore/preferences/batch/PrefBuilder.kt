@@ -874,12 +874,3 @@ public open class PrefBuilder internal constructor() {
  */
 public fun prefBatch(block: PrefBuilder.() -> Unit): PreferenceBatch =
     PrefBuilder().apply(block).build()
-
-/**
- * Builds the immutable [PreferenceBatch] for an inline batch declaration.
- *
- * Backs every `declare: PrefBuilder.() -> Unit` operation on
- * [io.github.arthurkun.generic.datastore.preferences.PreferencesDatastore].
- */
-internal fun buildBatch(declare: PrefBuilder.() -> Unit): PreferenceBatch =
-    PrefBuilder().apply(declare).build()

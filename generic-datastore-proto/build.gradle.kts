@@ -18,12 +18,10 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":generic-datastore-core"))
-            implementation(libs.coroutines.core)
             api(libs.datastore.core)
             api(libs.datastore.core.okio)
             api(libs.okio)
-            implementation(libs.kotlinx.io.core)
-            implementation(libs.kotlinx.serialization.json)
+            api(libs.kotlinx.io.core)
         }
     }
 }

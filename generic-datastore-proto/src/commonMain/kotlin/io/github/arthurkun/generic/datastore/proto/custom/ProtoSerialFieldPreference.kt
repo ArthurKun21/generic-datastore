@@ -3,7 +3,7 @@ package io.github.arthurkun.generic.datastore.proto.custom
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.IOException
-import io.github.arthurkun.generic.datastore.core.BasePreference
+import io.github.arthurkun.generic.datastore.proto.ProtoPreference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,15 +18,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlin.reflect.KProperty
 
-internal open class ProtoSerialFieldPreference<P, T>(
-    internal val datastore: DataStore<P>,
+/** Reads and updates a field, or the entire message when the getter and updater are identities. */
+internal class ProtoSerialFieldPreference<P, T>(
+    private val datastore: DataStore<P>,
     private val key: String,
     override val defaultValue: T,
-    internal val getter: (P) -> T,
-    internal val updater: (P, T) -> P,
+    private val getter: (P) -> T,
+    private val updater: (P, T) -> P,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : BasePreference<T> {
+) : ProtoPreference<T> {
 
     init {
         require(key.isNotBlank()) {
@@ -81,4 +83,10 @@ internal open class ProtoSerialFieldPreference<P, T>(
     override fun getBlocking(): T = runBlocking { get() }
 
     override fun setBlocking(value: T): Unit = runBlocking { set(value) }
+
+    override fun resetToDefaultBlocking(): Unit = setBlocking(defaultValue)
+
+    override fun getValue(thisRef: Any?, property: KProperty<*>): T = getBlocking()
+
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: T): Unit = setBlocking(value)
 }

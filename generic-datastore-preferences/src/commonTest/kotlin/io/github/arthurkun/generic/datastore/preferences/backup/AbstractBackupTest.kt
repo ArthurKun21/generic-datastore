@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.arthurkun.generic.datastore.core.BasePreference
 import io.github.arthurkun.generic.datastore.preferences.GenericPreferencesDatastore
+import io.github.arthurkun.generic.datastore.preferences.toJsonMap
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -22,6 +23,13 @@ abstract class AbstractBackupTest {
     abstract val testDispatcher: TestDispatcher
 
     // region Export tests
+
+    @Test
+    fun legacyJsonMapPreservesQuotedPrimitivesAndNestedNullPolicy() {
+        val values = """{"skip":null,"items":["1",1,1.5,false,"true",null]}""".toJsonMap()
+        assertEquals(setOf("items"), values.keys)
+        assertEquals(listOf("1", 1L, 1.5, false, "true", ""), values["items"])
+    }
 
     @Test
     fun exportAsData_emptyDatastore_returnsEmptyBackup() = runTest(testDispatcher) {

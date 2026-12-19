@@ -15,11 +15,11 @@ internal fun <T, F : Enum<F>> enumSetFieldInternal(
     key = key,
     defaultValue = defaultValue,
     getter = { proto ->
-        getter(proto).mapNotNull { raw ->
+        getter(proto).mapNotNullTo(mutableSetOf()) { raw ->
             enumValues.firstOrNull { it.name == raw }
-        }.toSet()
+        }
     },
     updater = { proto, value ->
-        updater(proto, value.map { it.name }.toSet())
+        updater(proto, value.mapTo(mutableSetOf()) { it.name })
     },
 )

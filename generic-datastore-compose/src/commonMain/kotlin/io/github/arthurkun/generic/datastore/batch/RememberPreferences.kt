@@ -25,12 +25,7 @@ internal fun PreferencesDatastore.rememberBatchState(
     batch: PreferenceBatch,
     context: CoroutineContext,
 ): State<BatchValues?> = key(batch) {
-    rememberBatchRead(context) {
-        batch.forEach { pref ->
-            @Suppress("UNCHECKED_CAST")
-            add(pref as BatchPref<Any?>)
-        }
-    }
+    rememberBatchRead(context) { batch.forEach { add(it) } }
 }
 
 /**

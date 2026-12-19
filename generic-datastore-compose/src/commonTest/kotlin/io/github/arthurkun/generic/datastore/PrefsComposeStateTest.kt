@@ -1,8 +1,11 @@
 package io.github.arthurkun.generic.datastore
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.datastore.core.CorruptionException
 import io.github.arthurkun.generic.datastore.core.DelegatedPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +25,98 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class PrefsComposeStateTest {
+
+    @Test
+    fun completedWriteDoesNotHideLaterUnobservedChanges() = runTest {
+        val upstream = mutableStateOf("start")
+        val preference = object : DelegatedPreference<String> by FailingPreference("start") {
+            override suspend fun set(value: String) {
+                upstream.value = value
+            }
+        }
+        val state = PrefsComposeState(preference, upstream, this)
+        state.value = "local"
+        runCurrent()
+        upstream.value = "remote"
+        assertEquals("remote", state.value)
+    }
+
+    @Test
+    fun delayedCollectorReturningToOriginalValueDoesNotReviveTheOverride() = runTest {
+        val upstream = mutableStateOf("start")
+        val preference = object : DelegatedPreference<String> by FailingPreference("start") {
+            override suspend fun set(value: String) = Unit
+        }
+        val state = PrefsComposeState(preference, upstream, this)
+        state.value = "local"
+        runCurrent()
+        assertEquals("local", state.value)
+        upstream.value = "local"
+        assertEquals("local", state.value)
+        upstream.value = "start"
+        assertEquals("start", state.value)
+    }
+
+    @Test
+    fun readingAcknowledgedValueDoesNotMutateSnapshot() = runTest {
+        val upstream = mutableStateOf("start")
+        val state = PrefsComposeState(FailingPreference("start"), upstream, this)
+        state.value = "local"
+        upstream.value = "local"
+        val snapshot = Snapshot.takeSnapshot()
+        try {
+            snapshot.enter { assertEquals("local", state.value) }
+        } finally {
+            snapshot.dispose()
+        }
+    }
+
+    @Test
+    fun failedFirstWriteCannotClearRepeatedPendingValue() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val preference = object : DelegatedPreference<String> by FailingPreference("start") {
+            var writes = 0
+            override suspend fun set(value: String) {
+                if (++writes == 1) error("first failed")
+                release.await()
+            }
+        }
+        val state = PrefsComposeState(preference, mutableStateOf("start"), this)
+        state.value = "a"
+        state.value = "b"
+        state.value = "a"
+        runCurrent()
+        assertEquals("a", state.value)
+        release.complete(Unit)
+    }
+
+    @Test
+    fun slowerFirstWriteDoesNotOverwriteLatestInput() = runTest {
+        val upstream = mutableStateOf("start")
+        val preference = object : DelegatedPreference<String> by FailingPreference("start") {
+            override suspend fun set(value: String) {
+                if (value == "first") yield()
+                upstream.value = value
+            }
+        }
+        val state = PrefsComposeState(preference, upstream, this)
+        state.value = "first"
+        state.value = "second"
+        runCurrent()
+        assertEquals("second", upstream.value)
+        assertEquals("second", state.value)
+    }
+
+    @Test
+    fun cancelledWriteRollsBackOptimisticValue() = runTest {
+        val preference = object : DelegatedPreference<String> by FailingPreference("start") {
+            override suspend fun set(value: String): Unit = throw CancellationException("cancelled")
+        }
+        val state = PrefsComposeState(preference, mutableStateOf("start"), this)
+        state.value = "local"
+        runCurrent()
+        assertEquals("start", state.value)
+    }
 
     @Test
     fun setClearsOptimisticOverrideWhenWriteFails() = runTest {

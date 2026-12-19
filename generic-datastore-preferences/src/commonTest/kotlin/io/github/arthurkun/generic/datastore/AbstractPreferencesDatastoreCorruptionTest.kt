@@ -1,8 +1,11 @@
 package io.github.arthurkun.generic.datastore
 
 import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import io.github.arthurkun.generic.datastore.core.systemFileSystem
 import io.github.arthurkun.generic.datastore.preferences.createPreferencesDatastore
 import kotlinx.coroutines.test.runTest
@@ -27,6 +30,32 @@ abstract class AbstractPreferencesDatastoreCorruptionTest {
             writeUtf8("not-a-preferences-file")
         }
         return path
+    }
+
+    @Test
+    fun migrationRunsBeforeFirstReadAndSurvivesReopening() = runTest {
+        val key = intPreferencesKey("version")
+        val path = tempDirectory.toPath() / "migrated.preferences_pb"
+        var cleanups = 0
+        val migration = object : DataMigration<Preferences> {
+            override suspend fun shouldMigrate(currentData: Preferences): Boolean = key !in currentData
+
+            override suspend fun migrate(currentData: Preferences): Preferences =
+                currentData.toMutablePreferences().apply { this[key] = 2 }.toPreferences()
+
+            override suspend fun cleanUp() {
+                cleanups++
+            }
+        }
+        repeat(2) {
+            val datastore = createPreferencesDatastore(migrations = listOf(migration), produceOkioPath = { path })
+            try {
+                assertEquals(2, datastore.int(key.name).get())
+            } finally {
+                datastore.close()
+            }
+        }
+        assertEquals(1, cleanups)
     }
 
     @Test

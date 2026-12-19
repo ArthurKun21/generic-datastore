@@ -8,20 +8,15 @@ import io.github.arthurkun.generic.datastore.core.InternalGenericDatastoreApi
 import io.github.arthurkun.generic.datastore.core.PreferenceDefaults
 import io.github.arthurkun.generic.datastore.proto.backup.ProtoBackupCreator
 import io.github.arthurkun.generic.datastore.proto.backup.ProtoBackupRestorer
-import io.github.arthurkun.generic.datastore.proto.core.GenericProtoPreferenceItem
 import io.github.arthurkun.generic.datastore.proto.custom.ProtoSerialFieldPreference
+import io.github.arthurkun.generic.datastore.proto.custom.core.decodeSerializedList
 import io.github.arthurkun.generic.datastore.proto.custom.core.enumFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.core.kserializedFieldInternal
-import io.github.arthurkun.generic.datastore.proto.custom.core.kserializedListFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.core.serializedFieldInternal
-import io.github.arthurkun.generic.datastore.proto.custom.core.serializedListFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.optional.nullableEnumFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.optional.nullableKserializedFieldInternal
-import io.github.arthurkun.generic.datastore.proto.custom.optional.nullableKserializedListFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.optional.nullableSerializedFieldInternal
-import io.github.arthurkun.generic.datastore.proto.custom.optional.nullableSerializedListFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.set.enumSetFieldInternal
-import io.github.arthurkun.generic.datastore.proto.custom.set.kserializedSetFieldInternal
 import io.github.arthurkun.generic.datastore.proto.custom.set.serializedSetFieldInternal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,6 +24,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okio.Path
 
@@ -58,10 +54,10 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
 ) : ProtoDatastore<T> {
 
     private val cachedData: ProtoPreference<T> by lazy {
-        GenericProtoPreferenceItem(
-            datastore = datastore,
+        field(
             defaultValue = defaultValue,
-            key = key,
+            getter = { it },
+            updater = { _, value -> value },
         )
     }
 
@@ -93,14 +89,12 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         defaultValue: F,
         getter: (T) -> F,
         updater: (T, F) -> T,
-    ): ProtoPreference<F> = ProtoFieldPrefs(
-        ProtoSerialFieldPreference(
-            datastore = datastore,
-            key = key,
-            defaultValue = defaultValue,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F> = ProtoSerialFieldPreference(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        getter = getter,
+        updater = updater,
     )
 
     // --- Enum fields ---
@@ -110,29 +104,25 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         enumValues: Array<F>,
         getter: (T) -> String,
         updater: (T, String) -> T,
-    ): ProtoPreference<F> = ProtoFieldPrefs(
-        enumFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            enumValues = enumValues,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F> = enumFieldInternal(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        enumValues = enumValues,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F : Enum<F>> nullableEnumField(
         enumValues: Array<F>,
         getter: (T) -> String?,
         updater: (T, String?) -> T,
-    ): ProtoPreference<F?> = ProtoFieldPrefs(
-        nullableEnumFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            enumValues = enumValues,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F?> = nullableEnumFieldInternal(
+        datastore = datastore,
+        key = key,
+        enumValues = enumValues,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F : Enum<F>> enumSetField(
@@ -140,15 +130,13 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         enumValues: Array<F>,
         getter: (T) -> Set<String>,
         updater: (T, Set<String>) -> T,
-    ): ProtoPreference<Set<F>> = ProtoFieldPrefs(
-        enumSetFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            enumValues = enumValues,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<Set<F>> = enumSetFieldInternal(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        enumValues = enumValues,
+        getter = getter,
+        updater = updater,
     )
 
     // --- KSerialized fields ---
@@ -159,16 +147,14 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         json: Json?,
         getter: (T) -> String,
         updater: (T, String) -> T,
-    ): ProtoPreference<F> = ProtoFieldPrefs(
-        kserializedFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            serializer = serializer,
-            json = json ?: defaultJson,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F> = kserializedFieldInternal(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        serializer = serializer,
+        json = json ?: defaultJson,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F : Any> nullableKserializedField(
@@ -176,15 +162,13 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         json: Json?,
         getter: (T) -> String?,
         updater: (T, String?) -> T,
-    ): ProtoPreference<F?> = ProtoFieldPrefs(
-        nullableKserializedFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            serializer = serializer,
-            json = json ?: defaultJson,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F?> = nullableKserializedFieldInternal(
+        datastore = datastore,
+        key = key,
+        serializer = serializer,
+        json = json ?: defaultJson,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> kserializedListField(
@@ -193,16 +177,12 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         json: Json?,
         getter: (T) -> String,
         updater: (T, String) -> T,
-    ): ProtoPreference<List<F>> = ProtoFieldPrefs(
-        kserializedListFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            serializer = serializer,
-            json = json ?: defaultJson,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<List<F>> = kserializedField(
+        defaultValue = defaultValue,
+        serializer = ListSerializer(serializer),
+        json = json,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> nullableKserializedListField(
@@ -210,15 +190,11 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         json: Json?,
         getter: (T) -> String?,
         updater: (T, String?) -> T,
-    ): ProtoPreference<List<F>?> = ProtoFieldPrefs(
-        nullableKserializedListFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            serializer = serializer,
-            json = json ?: defaultJson,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<List<F>?> = nullableKserializedField(
+        serializer = ListSerializer(serializer),
+        json = json,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> kserializedSetField(
@@ -227,17 +203,16 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         json: Json?,
         getter: (T) -> Set<String>,
         updater: (T, Set<String>) -> T,
-    ): ProtoPreference<Set<F>> = ProtoFieldPrefs(
-        kserializedSetFieldInternal(
-            datastore = this.datastore,
-            key = key,
+    ): ProtoPreference<Set<F>> {
+        val format = json ?: defaultJson
+        return serializedSetField(
             defaultValue = defaultValue,
-            serializer = serializer,
-            json = json ?: defaultJson,
+            serializer = { format.encodeToString(serializer, it) },
+            deserializer = { format.decodeFromString(serializer, it) },
             getter = getter,
             updater = updater,
-        ),
-    )
+        )
+    }
 
     // --- Serialized fields (caller-provided functions) ---
 
@@ -247,16 +222,14 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         deserializer: (String) -> F,
         getter: (T) -> String,
         updater: (T, String) -> T,
-    ): ProtoPreference<F> = ProtoFieldPrefs(
-        serializedFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            serializer = serializer,
-            deserializer = deserializer,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F> = serializedFieldInternal(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        serializer = serializer,
+        deserializer = deserializer,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F : Any> nullableSerializedField(
@@ -264,15 +237,13 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         deserializer: (String) -> F,
         getter: (T) -> String?,
         updater: (T, String?) -> T,
-    ): ProtoPreference<F?> = ProtoFieldPrefs(
-        nullableSerializedFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            serializer = serializer,
-            deserializer = deserializer,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<F?> = nullableSerializedFieldInternal(
+        datastore = datastore,
+        key = key,
+        serializer = serializer,
+        deserializer = deserializer,
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> serializedListField(
@@ -281,17 +252,12 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         elementDeserializer: (String) -> F,
         getter: (T) -> String,
         updater: (T, String) -> T,
-    ): ProtoPreference<List<F>> = ProtoFieldPrefs(
-        serializedListFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            elementSerializer = elementSerializer,
-            elementDeserializer = elementDeserializer,
-            getter = getter,
-            updater = updater,
-            json = defaultJson,
-        ),
+    ): ProtoPreference<List<F>> = serializedField(
+        defaultValue = defaultValue,
+        serializer = { defaultJson.encodeToString(it.map(elementSerializer)) },
+        deserializer = { decodeSerializedList(defaultJson, it, elementDeserializer) },
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> nullableSerializedListField(
@@ -299,16 +265,11 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         elementDeserializer: (String) -> F,
         getter: (T) -> String?,
         updater: (T, String?) -> T,
-    ): ProtoPreference<List<F>?> = ProtoFieldPrefs(
-        nullableSerializedListFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            elementSerializer = elementSerializer,
-            elementDeserializer = elementDeserializer,
-            getter = getter,
-            updater = updater,
-            json = defaultJson,
-        ),
+    ): ProtoPreference<List<F>?> = nullableSerializedField(
+        serializer = { defaultJson.encodeToString(it.map(elementSerializer)) },
+        deserializer = { decodeSerializedList(defaultJson, it, elementDeserializer) },
+        getter = getter,
+        updater = updater,
     )
 
     override fun <F> serializedSetField(
@@ -317,15 +278,13 @@ public class GenericProtoDatastore<T> @InternalGenericDatastoreApi constructor(
         deserializer: (String) -> F,
         getter: (T) -> Set<String>,
         updater: (T, Set<String>) -> T,
-    ): ProtoPreference<Set<F>> = ProtoFieldPrefs(
-        serializedSetFieldInternal(
-            datastore = this.datastore,
-            key = key,
-            defaultValue = defaultValue,
-            serializer = serializer,
-            deserializer = deserializer,
-            getter = getter,
-            updater = updater,
-        ),
+    ): ProtoPreference<Set<F>> = serializedSetFieldInternal(
+        datastore = datastore,
+        key = key,
+        defaultValue = defaultValue,
+        serializer = serializer,
+        deserializer = deserializer,
+        getter = getter,
+        updater = updater,
     )
 }
